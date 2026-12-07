@@ -1,0 +1,114 @@
+# App my Reader: builds the Android APK for the Boox (arm64) and publishes it
+# as the "ultima" release, so it can be downloaded straight from the tablet.
+# Runs on every push to the app-my-reader branch, or by hand from Actions.
+name: App my Reader APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-my-reader]
+    paths-ignore:
+      - '**.md'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-my-reader-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools'
+
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          key: app-my-reader-android-arm64
+
+      - name: create .env.local file for Next.js
+        run: |
+          echo "NEXT_PUBLIC_APP_PLATFORM=tauri" > apps/readest-app/.env.local
+
+      - name: build and sign the APK
+        shell: bash
+        timeout-minutes: 100
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          KEY_BASE64: ${{ secrets.APP_MY_READER_KEY_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.APP_MY_READER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd apps/readest-app/
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git checkout .
+
+          # Its own app next to Readest: another package id and name.
+          strings=src-tauri/gen/android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">App my Reader</string>#' "$strings"
+          sed -i 's#<string name="main_activity_title">[^<]*</string>#<string name="main_activity_title">App my Reader</string>#' "$strings"
+
+          pushd src-tauri/gen/android
+          base64 -d <<< "$KEY_BASE64" > "$RUNNER_TEMP/keystore.jks"
+          {
+            echo "keyAlias=appmyreader"
+            echo "password=$KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/keystore.jks"
+          } > keystore.properties
+          popd
+
+          pnpm tauri android build -t aarch64 --apk
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+            "$GITHUB_WORKSPACE/App-my-Reader.apk"
+
+      - name: publish the APK as the "ultima" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="Compilado de ${GITHUB_SHA::7} el $(date -u +'%Y-%m-%d %H:%M') UTC."
+          gh release delete ultima --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create ultima App-my-Reader.apk -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "App my Reader (última versión)" --notes "$notes"
