@@ -103,6 +103,9 @@ jobs:
           else
             base64 -d <<< "$KEY_BASE64" > "$RUNNER_TEMP/keystore.jks"
           fi
+          # A secret pasted incomplete fails here, with a clear message.
+          keytool -list -keystore "$RUNNER_TEMP/keystore.jks" -storepass "$KEY_PASSWORD" -alias appmyreader >/dev/null \
+            || { echo "::error::La clave de firma no abre: revisá los secretos APP_MY_READER_KEY_*."; exit 1; }
           pushd src-tauri/gen/android
           {
             echo "keyAlias=appmyreader"
