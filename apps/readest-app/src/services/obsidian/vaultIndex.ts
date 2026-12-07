@@ -34,18 +34,18 @@ export interface Suggestion {
 const SKIPPED_DIRS = ['.obsidian', '.trash', 'Anexos'];
 
 /** Lowercase, without accents: búsqueda == BUSQUEDA. */
-export const fold = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase();
+export const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export const isIndexedPath = (path: string) => {
   const parts = path.replace(/\\/g, '/').split('/');
   return path.toLowerCase().endsWith('.md') && !parts.some((part) => SKIPPED_DIRS.includes(part));
 };
 
-const unquote = (value: string) => value.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+const unquote = (value: string) =>
+  value
+    .trim()
+    .replace(/^(["'])(.*)\1$/, '$2')
+    .trim();
 
 /** A YAML value that is a list, inline (`[a, b]`) or in `- item` lines. */
 const yamlList = (frontmatter: string, key: string): string[] => {
@@ -60,7 +60,11 @@ const yamlList = (frontmatter: string, key: string): string[] => {
       .map(unquote)
       .filter(Boolean);
   }
-  if (inline) return inline.split(/[,\s]+/).map(unquote).filter(Boolean);
+  if (inline)
+    return inline
+      .split(/[,\s]+/)
+      .map(unquote)
+      .filter(Boolean);
   const items: string[] = [];
   const after = frontmatter.slice(match.index + match[0].length).split('\n');
   for (const line of after.slice(1)) {
@@ -184,7 +188,9 @@ export const suggestTags = (index: VaultIndex, query: string, limit = 8): Sugges
     scored.push({ s: { kind: 'tag', value: tag, detail: '', count }, score: r });
   }
   return scored
-    .sort((a, b) => a.score - b.score || b.s.count - a.s.count || a.s.value.localeCompare(b.s.value))
+    .sort(
+      (a, b) => a.score - b.score || b.s.count - a.s.count || a.s.value.localeCompare(b.s.value),
+    )
     .slice(0, limit)
     .map(({ s }) => s);
 };

@@ -31,7 +31,9 @@ const CommentEditor: React.FC<Props> = ({ value, onChange, className, ...rest })
   const suggestions = useMemo((): Suggestion[] => {
     if (!index || !trigger) return [];
     const found =
-      trigger.kind === 'note' ? suggestNotes(index, trigger.query) : suggestTags(index, trigger.query);
+      trigger.kind === 'note'
+        ? suggestNotes(index, trigger.query)
+        : suggestTags(index, trigger.query);
     const query = trigger.query.trim();
     const exists =
       trigger.kind === 'note'

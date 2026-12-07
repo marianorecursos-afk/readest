@@ -56,6 +56,7 @@ import SettingsDialog from '@/components/settings/SettingsDialog';
 import AudiobookPairingDialog from './audiobook/AudiobookPairingDialog';
 import HardcoverLinkDialog from './hardcover/HardcoverLinkDialog';
 import PageboundLinkDialog from './pagebound/PageboundLinkDialog';
+import FichaDialog from './obsidian/FichaDialog';
 import ModalPortal from '@/components/ModalPortal';
 import NotebookTransitionAlert from './notebook/NotebookTransitionAlert';
 
@@ -89,6 +90,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const [showDetailsBook, setShowDetailsBook] = useState<Book | null>(null);
   const [audiobookBookKey, setAudiobookBookKey] = useState<string | null>(null);
   const [hardcoverLinkBookKey, setHardcoverLinkBookKey] = useState<string | null>(null);
+  const [fichaBookKey, setFichaBookKey] = useState<string | null>(null);
   const [pageboundLinkBookKey, setPageboundLinkBookKey] = useState<string | null>(null);
   // What the render reads from the book data: which books are loaded, not their configs, which
   // change on every page turn.
@@ -186,10 +188,16 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       const detail = event.detail as { bookKey?: string } | undefined;
       if (detail?.bookKey) setPageboundLinkBookKey(detail.bookKey);
     };
+    const handleOpenFicha = (event: CustomEvent) => {
+      const detail = event.detail as { bookKey?: string } | undefined;
+      if (detail?.bookKey) setFichaBookKey(detail.bookKey);
+    };
+    eventDispatcher.on('open-ficha', handleOpenFicha);
     eventDispatcher.on('manage-audiobook', handleManageAudiobook);
     eventDispatcher.on('hardcover-link-book', handleLinkHardcoverBook);
     eventDispatcher.on('pagebound-link-book', handleLinkPageboundBook);
     return () => {
+      eventDispatcher.off('open-ficha', handleOpenFicha);
       eventDispatcher.off('manage-audiobook', handleManageAudiobook);
       eventDispatcher.off('hardcover-link-book', handleLinkHardcoverBook);
       eventDispatcher.off('pagebound-link-book', handleLinkPageboundBook);
@@ -504,6 +512,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
           onClose={() => setHardcoverLinkBookKey(null)}
         />
       )}
+      {fichaBookKey && <FichaDialog bookKey={fichaBookKey} onClose={() => setFichaBookKey(null)} />}
       {pageboundLinkBookKey && (
         <PageboundLinkDialog
           bookKey={pageboundLinkBookKey}

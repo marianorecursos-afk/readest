@@ -4,13 +4,16 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { findTocItemBS } from '@/services/nav';
-import { syncBookToVault, toVaultHighlights } from '@/services/obsidian/vaultSync';
+import { NEEDS_FICHA, syncBookToVault, toVaultHighlights } from '@/services/obsidian/vaultSync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import type { BookNote } from '@/types/book';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 
 const OBSIDIAN_SYNC_DEBOUNCE_MS = 5000;
+
+// App my Reader: books whose ficha was already asked for in this session.
+const fichaAsked = new Set<string>();
 
 // Two windows can have the same book open: serialize writes to its note.
 const withBookLock = async <T>(bookHash: string, task: () => Promise<T>): Promise<T> => {
@@ -25,39 +28,50 @@ export const useObsidianSync = (bookKey: string) => {
   const getConfig = useBookDataStore((s) => s.getConfig);
   const getBookData = useBookDataStore((s) => s.getBookData);
 
-  const pushNotes = useCallback(async (): Promise<boolean> => {
-    const { obsidian } = useSettingsStore.getState().settings;
-    const book = getBookData(bookKey)?.book;
-    const config = getConfig(bookKey);
-    const notes = config?.booknotes;
-    if (!obsidian?.enabled || !obsidian.folder || !book || !notes) return false;
-    const toc = getBookData(bookKey)?.bookDoc?.toc ?? [];
-    const chapterForNote = (note: BookNote) => findTocItemBS(toc, note.cfi)?.label ?? null;
-    const flow = {
-      connector: 'obsidian',
-      direction: 'push',
-      kind: 'notes',
-      bookTitle: book.title,
-    } as const;
-    try {
-      const appService = await envConfig.getAppService();
-      const count = await withBookLock(book.hash, () =>
-        syncBookToVault(
-          appService,
-          obsidian.folder,
-          book,
-          config.progress,
-          toVaultHighlights(book.hash, notes, chapterForNote),
-        ),
-      );
-      recordFlow({ ...flow, count });
-      return true;
-    } catch (error) {
-      console.error('Obsidian sync failed:', error);
-      recordFlow({ ...flow, error: error instanceof Error ? error.message : String(error) });
-      return false;
-    }
-  }, [bookKey, envConfig, getBookData, getConfig]);
+  const pushNotes = useCallback(
+    async (force = false): Promise<boolean> => {
+      const { obsidian } = useSettingsStore.getState().settings;
+      const book = getBookData(bookKey)?.book;
+      const config = getConfig(bookKey);
+      const notes = config?.booknotes;
+      if (!obsidian?.enabled || !obsidian.folder || !book || !notes) return false;
+      const toc = getBookData(bookKey)?.bookDoc?.toc ?? [];
+      const chapterForNote = (note: BookNote) => findTocItemBS(toc, note.cfi)?.label ?? null;
+      const flow = {
+        connector: 'obsidian',
+        direction: 'push',
+        kind: 'notes',
+        bookTitle: book.title,
+      } as const;
+      try {
+        const appService = await envConfig.getAppService();
+        const result = await withBookLock(book.hash, () =>
+          syncBookToVault(
+            appService,
+            obsidian.folder,
+            book,
+            config.progress,
+            toVaultHighlights(book.hash, notes, chapterForNote),
+          ),
+        );
+        if (result === NEEDS_FICHA) {
+          // Nothing reaches the vault before the source is filed: ask once a session.
+          if (!fichaAsked.has(book.hash) || force) {
+            fichaAsked.add(book.hash);
+            eventDispatcher.dispatch('open-ficha', { bookKey });
+          }
+          return false;
+        }
+        recordFlow({ ...flow, count: result });
+        return true;
+      } catch (error) {
+        console.error('Obsidian sync failed:', error);
+        recordFlow({ ...flow, error: error instanceof Error ? error.message : String(error) });
+        return false;
+      }
+    },
+    [bookKey, envConfig, getBookData, getConfig],
+  );
 
   const debouncedPush = useMemo(
     () =>
@@ -78,7 +92,7 @@ export const useObsidianSync = (bookKey: string) => {
     const handlePushAll = async (event: CustomEvent) => {
       if (event.detail.bookKey !== bookKey) return;
       debouncedPush.cancel();
-      const ok = await pushNotes();
+      const ok = await pushNotes(true);
       eventDispatcher.dispatch('toast', {
         message: ok ? _('Notes synced to Obsidian') : _('Obsidian sync failed'),
         type: ok ? 'success' : 'error',

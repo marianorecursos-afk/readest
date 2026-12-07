@@ -3,6 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { updateIndex, type VaultIndex } from '@/services/obsidian/vaultIndex';
 import type { AppService } from '@/types/system';
+import { findVaultRoot } from '@/services/obsidian/vaultFiles';
 
 // App my Reader: the vault index behind the [[note]] and #tag suggestions.
 // Kept in memory and in the app's settings folder; brought up to date when a
@@ -13,20 +14,6 @@ const CACHE_PATH = 'obsidian/vault-index.json';
 let memory: { root: string; index: VaultIndex } | null = null;
 let pending: Promise<VaultIndex> | null = null;
 const listeners = new Set<(index: VaultIndex) => void>();
-
-const parentOf = (path: string) => path.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '');
-
-/** The vault root: the nearest folder up from the notes folder that holds `.obsidian`. */
-export const findVaultRoot = async (appService: AppService, folder: string) => {
-  let dir = folder.replace(/[\\/]+$/, '');
-  for (let i = 0; i < 8 && dir; i++) {
-    if (await appService.exists(`${dir}/.obsidian`, 'None')) return dir;
-    const up = parentOf(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return folder;
-};
 
 const loadCache = async (appService: AppService, root: string): Promise<VaultIndex> => {
   if (memory?.root === root) return memory.index;
@@ -50,7 +37,8 @@ export const refreshVaultIndex = async (
     const previous = await loadCache(appService, root);
     const index = await updateIndex(previous, {
       list: () => appService.readDirectory(root, 'None', ['md']),
-      read: async (path) => (await appService.readFile(`${root}/${path}`, 'None', 'text')) as string,
+      read: async (path) =>
+        (await appService.readFile(`${root}/${path}`, 'None', 'text')) as string,
     });
     memory = { root, index };
     try {

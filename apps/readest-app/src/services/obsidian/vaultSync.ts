@@ -3,8 +3,9 @@ import type { Book, BookNote } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { buildAnnotationWebUrl } from '@/utils/deeplink';
 import { makeSafeFilename } from '@/utils/misc';
+import { applyFichaChanges, renderFuenteNote } from './fuente';
+import { loadTemplates, readFicha, writeFicha } from './vaultFiles';
 import {
-  createVaultNote,
   mergeVaultNote,
   type VaultBook,
   type VaultHighlight,
@@ -68,9 +69,17 @@ export const toVaultHighlights = (
       deleted: !!note.deletedAt || !note.text,
     }));
 
+/** The book has highlights but no note yet, and its ficha was not filled in. */
+export const NEEDS_FICHA = 'needs-ficha';
+
+const sameValues = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /**
- * Write the book's highlights into its note in `folder`, creating the note if
- * needed. Returns how many highlights it added, rewrote or removed.
+ * Write the book's highlights into its note in `folder`, creating the note
+ * from the book's ficha if needed. Returns how many highlights it added,
+ * rewrote or removed, or NEEDS_FICHA when nothing can be written before the
+ * reader files the source.
  */
 export const syncBookToVault = async (
   appService: AppService,
@@ -78,7 +87,7 @@ export const syncBookToVault = async (
   book: Book,
   progress: [number, number] | undefined,
   highlights: VaultHighlight[],
-): Promise<number> => {
+): Promise<number | typeof NEEDS_FICHA> => {
   const state = await readState(appService, book.hash);
   if (!state.file && !highlights.some((h) => !h.deleted)) return 0;
   const vaultBook: VaultBook = {
@@ -89,20 +98,40 @@ export const syncBookToVault = async (
     cover: null,
   };
 
+  const ficha = await readFicha(appService, book.hash);
+  const templateOf = async () =>
+    ficha
+      ? (await loadTemplates(appService, folder)).find((t) => t.file === ficha.template)
+      : undefined;
+
   let file =
     state.file && (await appService.exists(`${folder}/${state.file}`, 'None'))
       ? state.file
       : await findNote(appService, folder, book.hash);
   let existing: string;
+  let base: string;
   if (file) {
     existing = (await appService.readFile(`${folder}/${file}`, 'None', 'text')) as string;
+    base = existing;
+    if (ficha && !sameValues(ficha.applied, ficha.values)) {
+      const template = await templateOf();
+      if (template) {
+        base = applyFichaChanges(existing, template, ficha).text;
+        await writeFicha(appService, book.hash, { ...ficha, applied: { ...ficha.values } });
+      }
+    }
   } else {
-    file = await newNoteFile(appService, folder, book.title);
-    existing = createVaultNote(vaultBook);
+    if (!highlights.some((h) => !h.deleted)) return 0;
+    const template = await templateOf();
+    if (!ficha || !template) return NEEDS_FICHA;
+    file = await newNoteFile(appService, folder, ficha.title || book.title);
+    existing = '';
+    base = renderFuenteNote(template, ficha, book.hash);
+    await writeFicha(appService, book.hash, { ...ficha, applied: { ...ficha.values } });
     state.written = {};
   }
 
-  const { text, written, changed } = mergeVaultNote(existing, vaultBook, highlights, state.written);
+  const { text, written, changed } = mergeVaultNote(base, vaultBook, highlights, state.written);
   if (text !== existing) await appService.writeFile(`${folder}/${file}`, 'None', text);
   await appService.createDir('obsidian', 'Settings');
   await appService.writeFile(statePath(book.hash), 'Settings', JSON.stringify({ file, written }));

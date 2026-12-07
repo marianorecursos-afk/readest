@@ -28,7 +28,11 @@ export const autoPair = ({ value, start, end }: EditState, key: string): EditSta
 
   if (key === 'Backspace') {
     if (start !== end || !prev || PAIRS[prev] !== next) return null;
-    return { value: value.slice(0, start - 1) + value.slice(end + 1), start: start - 1, end: start - 1 };
+    return {
+      value: value.slice(0, start - 1) + value.slice(end + 1),
+      start: start - 1,
+      end: start - 1,
+    };
   }
 
   const close = PAIRS[key];
@@ -64,7 +68,11 @@ export const autoPair = ({ value, start, end }: EditState, key: string): EditSta
 export const inferKey = (prev: EditState, now: EditState): string | null => {
   const before = prev.value.slice(0, prev.start);
   const after = prev.value.slice(prev.end);
-  if (now.start === now.end && now.start === prev.start + 1 && now.value.length === before.length + 1 + after.length) {
+  if (
+    now.start === now.end &&
+    now.start === prev.start + 1 &&
+    now.value.length === before.length + 1 + after.length
+  ) {
     if (now.value.startsWith(before) && now.value.endsWith(after)) {
       const ch = now.value[prev.start]!;
       return ch;

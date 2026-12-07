@@ -155,6 +155,10 @@ const BookMenu: React.FC<BookMenuProps> = ({
     eventDispatcher.dispatch('obsidian-push-all', { bookKey: sideBarBookKey });
     setIsDropdownOpen?.(false);
   };
+  const handleOpenFicha = () => {
+    eventDispatcher.dispatch('open-ficha', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
   const handlePushHardcoverNotes = () => {
     eventDispatcher.dispatch('hardcover-push-notes', { bookKey: sideBarBookKey });
     setIsDropdownOpen?.(false);
@@ -294,6 +298,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
       {obsidianEnabled && (
         <MenuItem label={_('Obsidian Sync')} detailsOpen={false} buttonClass='py-2'>
           <ul className='flex flex-col ps-1'>
+            <MenuItem label='Ficha de la fuente' noIcon onClick={handleOpenFicha} />
             <MenuItem label={_('Push Notes')} noIcon onClick={handlePushObsidian} />
           </ul>
         </MenuItem>

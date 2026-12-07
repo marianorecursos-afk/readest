@@ -47,14 +47,16 @@ describe('renderHighlight', () => {
   it('puts the stance first, the quote on one line, and each comment line in a sub-item', () => {
     expect(
       renderHighlight(
-        hl('a1', { color: 'green', text: 'uno\n\ndos', note: '[[oración]] #medios\n- [[fe]] #esencia' }),
+        hl('a1', {
+          color: 'green',
+          text: 'uno\n\ndos',
+          note: '[[oración]] #medios\n- [[fe]] #esencia',
+        }),
       ),
     ).toBe(
-      [
-        `- 🟢 uno dos ${link('a1')} ^h-a1`,
-        '\t- [[oración]] #medios',
-        '\t- [[fe]] #esencia',
-      ].join('\n'),
+      [`- 🟢 uno dos ${link('a1')} ^h-a1`, '\t- [[oración]] #medios', '\t- [[fe]] #esencia'].join(
+        '\n',
+      ),
     );
   });
 
