@@ -264,6 +264,8 @@ export interface ObsidianSettings {
   enabled: boolean;
   /** Absolute path of the vault folder the book notes go into. */
   folder: string;
+  /** App my Reader: close brackets and quotes in comments. On unless false. */
+  autoPairs?: boolean;
 }
 
 /**

@@ -22,6 +22,8 @@ interface TextEditorProps {
   // Read Aloud holds the view still while this editor has focus (#6837). The
   // Notebook turns it off: it stays open while the page turns (#7663).
   holdsReadAloud?: boolean;
+  /** Runs first on every keydown; return true when it handled the key. */
+  onKeyDownExtra?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
 }
 
 export interface TextEditorRef {
@@ -53,6 +55,7 @@ const TextEditor = forwardRef<TextEditorRef, TextEditorProps>(
       onCompositionStart,
       onCompositionEnd,
       holdsReadAloud = true,
+      onKeyDownExtra,
     },
     ref,
   ) => {
@@ -121,6 +124,11 @@ const TextEditor = forwardRef<TextEditorRef, TextEditorProps>(
     // inside them. A key handled here stops too, or the host closes on the
     // same Escape and the note is cancelled twice.
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (onKeyDownExtra?.(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === 'Escape' && onEscape) {
         e.stopPropagation();
         onEscape();
