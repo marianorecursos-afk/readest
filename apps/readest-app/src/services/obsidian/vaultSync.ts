@@ -3,7 +3,6 @@ import type { Book, BookNote } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { buildAnnotationWebUrl } from '@/utils/deeplink';
 import { makeSafeFilename } from '@/utils/misc';
-import { getCoverFilename } from '@/utils/book';
 import {
   createVaultNote,
   mergeVaultNote,
@@ -18,7 +17,6 @@ interface VaultBookState {
   written: WrittenBlocks;
 }
 
-const COVERS_DIR = 'covers';
 const statePath = (bookHash: string) => `obsidian/${bookHash}.json`;
 
 const readState = async (appService: AppService, bookHash: string): Promise<VaultBookState> => {
@@ -48,24 +46,6 @@ const newNoteFile = async (appService: AppService, folder: string, title: string
   for (let n = 1; ; n++) {
     const file = n === 1 ? `${base}.md` : `${base} ${n}.md`;
     if (!(await appService.exists(`${folder}/${file}`, 'None'))) return file;
-  }
-};
-
-const copyCover = async (appService: AppService, folder: string, book: Book) => {
-  const name = `${book.hash}.png`;
-  try {
-    if (!(await appService.exists(getCoverFilename(book), 'Books'))) return null;
-    await appService.createDir(`${folder}/${COVERS_DIR}`, 'None');
-    await appService.copyFile(
-      getCoverFilename(book),
-      'Books',
-      `${folder}/${COVERS_DIR}/${name}`,
-      'None',
-    );
-    return name;
-  } catch (error) {
-    console.warn('Obsidian: could not copy the cover', error);
-    return null;
   }
 };
 
@@ -118,7 +98,6 @@ export const syncBookToVault = async (
     existing = (await appService.readFile(`${folder}/${file}`, 'None', 'text')) as string;
   } else {
     file = await newNoteFile(appService, folder, book.title);
-    vaultBook.cover = await copyCover(appService, folder, book);
     existing = createVaultNote(vaultBook);
     state.written = {};
   }
