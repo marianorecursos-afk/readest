@@ -91,8 +91,19 @@ jobs:
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">App my Reader</string>#' "$strings"
           sed -i 's#<string name="main_activity_title">[^<]*</string>#<string name="main_activity_title">App my Reader</string>#' "$strings"
 
+          # The app's own key, from the repository secrets. Until they are set,
+          # a throwaway key signs the APK: fine to try it, but the next version
+          # signed with the real key needs the test one uninstalled first.
+          if [ -z "${KEY_BASE64:-}" ]; then
+            echo "::warning::Sin los secretos APP_MY_READER_KEY_*: se firma con una clave de prueba."
+            KEY_PASSWORD=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/keystore.jks" -alias appmyreader \
+              -keyalg RSA -keysize 2048 -validity 3650 -storepass "$KEY_PASSWORD" \
+              -keypass "$KEY_PASSWORD" -dname "CN=App my Reader (prueba)"
+          else
+            base64 -d <<< "$KEY_BASE64" > "$RUNNER_TEMP/keystore.jks"
+          fi
           pushd src-tauri/gen/android
-          base64 -d <<< "$KEY_BASE64" > "$RUNNER_TEMP/keystore.jks"
           {
             echo "keyAlias=appmyreader"
             echo "password=$KEY_PASSWORD"
